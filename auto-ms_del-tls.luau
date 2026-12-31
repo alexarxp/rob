@@ -8,6 +8,10 @@ local UserInputService = game:GetService("UserInputService")
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
+-- isi dengan ID audio, contoh: "rbxassetid://123456789"
+local ONE_BUNDLES_DONE = "rbxassetid://134383970285022" -- bunyi saat 1 cycle selesai
+local SELL_BUNDLES_ALERT = "rbxassetid://137350256731861" -- bunyi saat bahan habis
+
 --------------------------------------------------------------------------------
 -- PEMBUATAN UI
 --------------------------------------------------------------------------------
@@ -193,7 +197,16 @@ addCorner(toggleButton)
 addInsetShadow(toggleButton)
 createTitleLabel(toggleRow, "Auto MS {R = Lalt + Comma}")
 
-createGap("11-z", 0.00142943719)
+-- baris estimasi waktu
+local estimationRow = createRow("Frame", "111-estimation", 0.938775599)
+create("UIStroke", {
+	ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+	BorderStrokePosition = "Center",
+	Color = ROW_STROKE_COLOR,
+}, estimationRow)
+createTitleLabel(estimationRow, "estimation: -")
+
+createGap("1111-zzz", 0.00142943719)
 
 createCountRow("2-sugarblockbagCount", "Sugar Block Bag",
 	Color3.new(0.72549, 0.564706, 0.388235), Color3.new(0.34902, 0.290196, 0.172549))
@@ -243,7 +256,10 @@ create("UIShadow", {
 
 screenGui.Parent = playerGui
 
--- tekan F4 untuk tampilkan/sembunyikan UI (logika tetap jalan)
+local doneSound = create("Sound", {Name = "oneBundleDone", SoundId = ONE_BUNDLES_DONE}, screenGui)
+local sellSound = create("Sound", {Name = "sellBundlesAlert", SoundId = SELL_BUNDLES_ALERT}, screenGui)
+
+-- tekan "-" untuk tampilkan/sembunyikan UI (logika tetap jalan)
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
 	if not gameProcessed and input.KeyCode == Enum.KeyCode.Minus then
 		screenGui.Enabled = not screenGui.Enabled
@@ -359,6 +375,11 @@ task.spawn(function()
 		stepIndex = stepIndex % #steps + 1
 		resetTool()
 
+		-- 1 cycle selesai
+		if finishedStep == #steps and ONE_BUNDLES_DONE ~= "" then
+			doneSound:Play()
+		end
+
 		-- Timer langsung jalan begitu masuk step delay
 		local step = steps[stepIndex]
 		if step.delay then
@@ -418,6 +439,95 @@ task.spawn(function()
 			and UserInputService:IsKeyDown(Enum.KeyCode.RightAlt)
 			and not UserInputService:GetFocusedTextBox() then
 			resetCycle()
+		end
+	end)
+
+	local estimationLabel = container["111-estimation"].TextLabel
+
+	-- bahan untuk 1 bundle
+	local BUNDLE_ITEMS = {"Water", "Sugar Block Bag", "Gelatin"}
+	-- perkiraan waktu equip + jeda script tiap interact (detik)
+	local ACTION_TIME = 1.5
+	local sellAlerted = false
+
+	local function countTool(toolName)
+		local count = 0
+		for _, location in {player:FindFirstChildOfClass("Backpack"), player.Character} do
+			for _, child in location:GetChildren() do
+				if child:IsA("Tool") and child.Name == toolName then
+					count += 1
+				end
+			end
+		end
+		return count
+	end
+
+	-- lama hold prompt, diingat dari prompt terakhir yang tampil
+	local holdDuration = 0
+
+	-- total waktu dari step tertentu sampai akhir cycle
+	local function getCycleTime(fromStep)
+		local total = 0
+		for index = fromStep, #steps do
+			local step = steps[index]
+			if not step.delay then
+				total += ACTION_TIME + holdDuration
+			elseif index == stepIndex and fromStep > 1 then
+				total += math.max(waitEndTime - os.clock(), 0)
+			else
+				total += step.delay
+			end
+		end
+		return total
+	end
+
+	local function updateInfo()
+		if status.Value ~= "true" then
+			estimationLabel.Text = "estimation: -"
+			sellAlerted = false
+			return
+		end
+
+		local prompt = getPrompt()
+		if prompt then
+			holdDuration = prompt.HoldDuration
+		end
+
+		local bundles = math.huge
+		local hasAnyItem = false
+		for _, toolName in BUNDLE_ITEMS do
+			local count = countTool(toolName)
+			bundles = math.min(bundles, count)
+			hasAnyItem = hasAnyItem or count > 0
+		end
+
+		-- bundle yang belum diproses + sisa cycle yang sedang jalan
+		local total = bundles * getCycleTime(1)
+		if stepIndex > 1 then
+			total += getCycleTime(stepIndex)
+		end
+		estimationLabel.Text = "estimation: " .. math.ceil(total / 60) .. " min"
+
+		-- alert sekali saat bahan habis dan cycle terakhir sudah selesai
+		if hasAnyItem then
+			sellAlerted = false
+		elseif stepIndex == 1 and not sellAlerted and not doneSound.IsPlaying then
+			sellAlerted = true
+			if SELL_BUNDLES_ALERT ~= "" then
+				sellSound:Play()
+			end
+		end
+	end
+
+	status.Changed:Connect(updateInfo)
+
+	task.spawn(function()
+		while true do
+			-- lewati saat character/Backpack belum siap
+			if player.Character and player:FindFirstChildOfClass("Backpack") then
+				updateInfo()
+			end
+			task.wait(0.5)
 		end
 	end)
 
