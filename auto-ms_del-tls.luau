@@ -66,7 +66,7 @@ local screenGui = create("ScreenGui", {
 
 local mainFrame = create("Frame", {
 	Name = "test",
-	Size = UDim2.fromScale(0.279850751, 0.586892664),
+	Size = UDim2.fromScale(0.23, 0.525),
 	Position = UDim2.fromScale(0.5, 0.5),
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	BackgroundColor3 = BLACK,
@@ -191,7 +191,7 @@ local toggleButton = create("TextButton", {
 }, toggleRow)
 addCorner(toggleButton)
 addInsetShadow(toggleButton)
-createTitleLabel(toggleRow, "Auto MS")
+createTitleLabel(toggleRow, "Auto MS {R = Lalt + Comma}")
 
 createGap("11-z", 0.00142943719)
 
@@ -245,7 +245,7 @@ screenGui.Parent = playerGui
 
 -- tekan F4 untuk tampilkan/sembunyikan UI (logika tetap jalan)
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
-	if not gameProcessed and input.KeyCode == Enum.KeyCode.RightAlt then
+	if not gameProcessed and input.KeyCode == Enum.KeyCode.Minus then
 		screenGui.Enabled = not screenGui.Enabled
 	end
 end)
@@ -402,6 +402,25 @@ task.spawn(function()
 	updateColor()
 	setProgress(0)
 
+	-- matikan toggle dan ulang cycle dari awal
+	local function resetCycle()
+		status.Value = "false"
+		stepIndex = 1
+		waitEndTime = 0
+		resetTool()
+		setProgress(0)
+		setStatusText("off")
+	end
+
+	-- keybind reset: RightAlt + ","
+	UserInputService.InputBegan:Connect(function(input)
+		if input.KeyCode == Enum.KeyCode.Comma
+			and UserInputService:IsKeyDown(Enum.KeyCode.RightAlt)
+			and not UserInputService:GetFocusedTextBox() then
+			resetCycle()
+		end
+	end)
+
 	-- Loop utama
 	while true do
 		task.wait(0.2)
@@ -413,10 +432,10 @@ task.spawn(function()
 			if remaining <= 0 then
 				nextStep()
 			elseif status.Value == "true" then
-				setStatusText("delay " .. remaining .. "s")
+				setStatusText("wait " .. remaining .. "s")
 				setProgress((stepIndex - 1 + (step.delay - remaining) / step.delay) / #steps)
 			else
-				setStatusText("delay " .. remaining .. "s (off)")
+				setStatusText("wait " .. remaining .. "s (off)")
 			end
 			continue
 		end
@@ -434,8 +453,8 @@ task.spawn(function()
 			end
 		end
 
-		-- Tool sudah hilang / unhold setelah di-interact = step selesai
-		if currentTool and hasInteracted and currentTool.Parent ~= character then
+		-- Tool hilang / unhold / ganti nama setelah di-interact = step selesai
+		if currentTool and hasInteracted and (currentTool.Parent ~= character or currentTool.Name ~= step.toolName) then
 			nextStep()
 			continue
 		end
@@ -748,16 +767,39 @@ task.spawn(function()
 		counters[item] = nil
 	end
 
+	-- tool yang namanya sudah dipantau
+	local watchedTools = {}
+
+	-- hitung ulang kalau nama tool berubah (contoh: Sugar Block Bag jadi Empty Bag)
+	local function watchName(tool)
+		if not tool:IsA("Tool") or watchedTools[tool] then
+			return
+		end
+		watchedTools[tool] = true
+
+		tool:GetPropertyChangedSignal("Name"):Connect(updateAllCounts)
+		tool.Destroying:Connect(function()
+			watchedTools[tool] = nil
+		end)
+	end
+
 	-- pantau tool yang masuk dan keluar
 	local function watchTools(parent)
-		local function onChanged(child)
+		parent.ChildAdded:Connect(function(child)
+			if child:IsA("Tool") then
+				watchName(child)
+				updateAllCounts()
+			end
+		end)
+		parent.ChildRemoved:Connect(function(child)
 			if child:IsA("Tool") then
 				updateAllCounts()
 			end
-		end
+		end)
 
-		parent.ChildAdded:Connect(onChanged)
-		parent.ChildRemoved:Connect(onChanged)
+		for _, child in parent:GetChildren() do
+			watchName(child)
+		end
 		updateAllCounts()
 	end
 
@@ -786,6 +828,8 @@ task.spawn(function()
 	end
 end)
 
+
+
 -------------------------------------------------
 --=============================================--
 -------------------------------------------------
@@ -806,8 +850,8 @@ local playerGui = localPlayer:WaitForChild("PlayerGui")
 
 local TOOL_NAME = "delete"
 
-local DELETE_KEY = Enum.KeyCode.F4
-local CANCEL_KEY = Enum.KeyCode.F3
+local DELETE_KEY = Enum.KeyCode.LeftAlt
+local CANCEL_KEY = Enum.KeyCode.F4
 
 local SELECT_COLOR = Color3.fromRGB(255, 0, 0)
 local SELECT_TRANSPARENCY = 0.5
