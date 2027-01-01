@@ -1,0 +1,162 @@
+-- Jalankan script ini SEBELUM script yang mau dilihat
+local env = getgenv()
+
+local CHUNK_SIZE = 10000 -- batas karakter per TextBox
+
+-- Simpan loadstring asli sekali saja
+env.OriginalLoadstring = env.OriginalLoadstring or loadstring
+
+-- Hapus GUI lama kalau dijalankan ulang
+if env.ViewerGui then
+	env.ViewerGui:Destroy()
+end
+
+local capturedSources = {}
+local scriptIndex = 1
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "LoadstringViewer"
+screenGui.ResetOnSpawn = false
+screenGui.DisplayOrder = 999
+screenGui.Parent = gethui and gethui() or game:GetService("CoreGui")
+env.ViewerGui = screenGui
+
+local mainFrame = Instance.new("Frame")
+mainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+mainFrame.Position = UDim2.fromScale(0.5, 0.5)
+mainFrame.Size = UDim2.fromScale(0.6, 0.65)
+mainFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+mainFrame.Parent = screenGui
+
+-- Supaya frame bisa digeser
+local dragDetector = Instance.new("UIDragDetector")
+dragDetector.BoundingUI = screenGui -- biar gak keluar layar
+dragDetector.Parent = mainFrame
+
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Size = UDim2.fromScale(0.9, 0.08)
+titleLabel.BackgroundTransparency = 1
+titleLabel.TextColor3 = Color3.new(1, 1, 1)
+titleLabel.TextScaled = true
+titleLabel.Text = "Menunggu loadstring..."
+titleLabel.Parent = mainFrame
+
+local scrollFrame = Instance.new("ScrollingFrame")
+scrollFrame.Position = UDim2.fromScale(0.02, 0.1)
+scrollFrame.Size = UDim2.fromScale(0.96, 0.76)
+scrollFrame.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+scrollFrame.CanvasSize = UDim2.new()
+scrollFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
+scrollFrame.ScrollBarThickness = 6
+scrollFrame.Parent = mainFrame
+
+local listLayout = Instance.new("UIListLayout")
+listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+listLayout.Parent = scrollFrame
+
+local function createCodeBox(text, order)
+	local codeBox = Instance.new("TextBox")
+	codeBox.LayoutOrder = order
+	codeBox.Size = UDim2.fromScale(0.97, 0)
+	codeBox.AutomaticSize = Enum.AutomaticSize.Y
+	codeBox.BackgroundTransparency = 1
+	codeBox.TextColor3 = Color3.fromRGB(220, 220, 220)
+	codeBox.Font = Enum.Font.Code
+	codeBox.TextSize = math.clamp(math.floor(workspace.CurrentCamera.ViewportSize.Y / 45), 10, 18)
+	codeBox.TextXAlignment = Enum.TextXAlignment.Left
+	codeBox.TextYAlignment = Enum.TextYAlignment.Top
+	codeBox.TextWrapped = true
+	codeBox.MultiLine = true
+	codeBox.ClearTextOnFocus = false
+	codeBox.TextEditable = false
+	codeBox.Text = text
+	codeBox.Parent = scrollFrame
+end
+
+-- Pecah source per baris supaya tidak kena batas teks Roblox
+local function splitChunks(source)
+	local chunks = {}
+	local startPos = 1
+	while startPos <= #source do
+		local endPos = math.min(startPos + CHUNK_SIZE - 1, #source)
+		if endPos < #source then
+			local lastNewline = source:sub(startPos, endPos):match("^.*()\n")
+			if lastNewline then
+				endPos = startPos + lastNewline - 1
+			else
+				-- Baris terlalu panjang: jangan potong di tengah karakter UTF-8
+				while endPos > startPos do
+					local nextByte = source:byte(endPos + 1)
+					if nextByte < 128 or nextByte >= 192 then break end
+					endPos -= 1
+				end
+			end
+		end
+		local chunk = source:sub(startPos, endPos):gsub("\n$", "")
+		table.insert(chunks, chunk)
+		startPos = endPos + 1
+	end
+	return chunks
+end
+
+local function refresh()
+	local source = capturedSources[scriptIndex]
+	if not source then return end
+
+	-- Hapus TextBox lama
+	for _, child in scrollFrame:GetChildren() do
+		if child:IsA("TextBox") then
+			child:Destroy()
+		end
+	end
+
+	for order, chunk in splitChunks(source) do
+		createCodeBox(chunk, order)
+	end
+
+	scrollFrame.CanvasPosition = Vector2.zero
+	titleLabel.Text = string.format("Script %d/%d", scriptIndex, #capturedSources)
+end
+
+local function createButton(text, position, size, onClick)
+	local button = Instance.new("TextButton")
+	button.Position = position
+	button.Size = size
+	button.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+	button.TextColor3 = Color3.new(1, 1, 1)
+	button.TextScaled = true
+	button.Text = text
+	button.Parent = mainFrame
+	button.Activated:Connect(onClick)
+end
+
+local function createBottomButton(text, order, onClick)
+	createButton(text, UDim2.fromScale(0.02 + (order - 1) * 0.325, 0.88), UDim2.fromScale(0.31, 0.1), onClick)
+end
+
+local function changeScript(step)
+	scriptIndex = math.clamp(scriptIndex + step, 1, math.max(#capturedSources, 1))
+	refresh()
+end
+
+createBottomButton("< Script", 1, function() changeScript(-1) end)
+createBottomButton("Script >", 2, function() changeScript(1) end)
+createBottomButton("Copy", 3, function()
+	if capturedSources[scriptIndex] then
+		setclipboard(capturedSources[scriptIndex]) -- salin source penuh
+	end
+end)
+
+-- Tombol tutup supaya GUI dari script target kelihatan
+createButton("X", UDim2.fromScale(0.91, 0.01), UDim2.fromScale(0.07, 0.07), function()
+	screenGui.Enabled = false
+end)
+
+-- Ganti loadstring global: catat source, lalu jalankan seperti biasa
+env.loadstring = function(source, ...)
+	if type(source) == "string" then
+		table.insert(capturedSources, source)
+		task.defer(refresh)
+	end
+	return env.OriginalLoadstring(source, ...)
+end
