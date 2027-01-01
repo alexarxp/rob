@@ -1,0 +1,43 @@
+local Players = game:GetService("Players")
+
+local player = Players.LocalPlayer
+local url = "https.."
+
+-- SCREEN GUI
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "SourceViewer"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = player:WaitForChild("PlayerGui")
+
+-- TEXTBOX
+local textBox = Instance.new("TextBox")
+textBox.Name = "SourceText"
+textBox.Size = UDim2.new(0.7, 0, 0.7, 0)
+textBox.Position = UDim2.new(0.15, 0, 0.15, 0)
+textBox.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+textBox.TextColor3 = Color3.fromRGB(230, 230, 230)
+textBox.TextSize = 14
+textBox.Font = Enum.Font.Code
+textBox.TextXAlignment = Enum.TextXAlignment.Left
+textBox.TextYAlignment = Enum.TextYAlignment.Top
+textBox.TextWrapped = false
+textBox.MultiLine = true
+textBox.ClearTextOnFocus = false
+textBox.ClipsDescendants = true -- teks panjang tidak keluar dari kotak
+textBox.Interactable = true -- supaya bisa diklik dan diseleksi
+textBox.TextEditable = false -- isi tidak bisa diubah
+textBox.Text = "Fetching source..."
+textBox.Parent = screenGui
+
+-- FETCH SOURCE
+task.spawn(function()
+    local success, source = pcall(function()
+        return game:HttpGet(url)
+    end)
+
+    if success then
+        textBox.Text = source
+    else
+        textBox.Text = "FAILED TO FETCH SOURCE:\n" .. tostring(source)
+    end
+end)
