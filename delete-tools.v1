@@ -1,0 +1,440 @@
+--==============================================================
+-- DELETE TOOLS - FULL CLIENT SIDE
+-- LocalScript
+-- HASH: a7K2m9
+--==============================================================
+
+local Players__a7K2m9 = game:GetService("Players")
+local UserInputService__a7K2m9 = game:GetService("UserInputService")
+
+local localPlayer__a7K2m9 = Players__a7K2m9.LocalPlayer
+local playerGui__a7K2m9 = localPlayer__a7K2m9:WaitForChild("PlayerGui")
+
+-- CONFIGURATION
+
+local TOOL_NAME__a7K2m9 = "delete"
+
+local DELETE_KEY__a7K2m9 = Enum.KeyCode.LeftAlt
+local CANCEL_KEY__a7K2m9 = Enum.KeyCode.F4
+
+local SELECT_COLOR__a7K2m9 = Color3.fromRGB(255, 0, 0)
+local SELECT_TRANSPARENCY__a7K2m9 = 0.5
+
+local deleteEnabled__a7K2m9 = false
+local deleteTool__a7K2m9
+
+local deleteGui__a7K2m9
+local deletePanel__a7K2m9
+local cancelButton__a7K2m9
+local deleteButton__a7K2m9
+
+local selectedPart__a7K2m9
+
+--==============================================================
+-- HELPERS
+--==============================================================
+
+local function create__a7K2m9(className__a7K2m9, name__a7K2m9, parent__a7K2m9, properties__a7K2m9)
+    local object__a7K2m9 = Instance.new(className__a7K2m9)
+    object__a7K2m9.Name = name__a7K2m9 or className__a7K2m9
+
+    if properties__a7K2m9 then
+        for property__a7K2m9, value__a7K2m9 in pairs(properties__a7K2m9) do
+            pcall(function()
+                object__a7K2m9[property__a7K2m9] = value__a7K2m9
+            end)
+        end
+    end
+
+    object__a7K2m9.Parent = parent__a7K2m9
+    return object__a7K2m9
+end
+
+local function corner__a7K2m9(parent__a7K2m9, radius__a7K2m9, tl__a7K2m9, tr__a7K2m9, bl__a7K2m9, br__a7K2m9)
+    local item__a7K2m9 = create__a7K2m9("UICorner", "UICorner", parent__a7K2m9, {
+        CornerRadius = UDim.new(radius__a7K2m9, 0)
+    })
+
+    if tl__a7K2m9 ~= nil then
+        item__a7K2m9.TopLeftRadius = UDim.new(tl__a7K2m9, 0)
+        item__a7K2m9.TopRightRadius = UDim.new(tr__a7K2m9, 0)
+        item__a7K2m9.BottomLeftRadius = UDim.new(bl__a7K2m9, 0)
+        item__a7K2m9.BottomRightRadius = UDim.new(br__a7K2m9, 0)
+    end
+
+    return item__a7K2m9
+end
+
+local function shadow__a7K2m9(parent__a7K2m9, blur__a7K2m9, transparency__a7K2m9, inset__a7K2m9)
+    pcall(function()
+        local item__a7K2m9 = Instance.new("UIShadow")
+        item__a7K2m9.BlurRadius = UDim.new(blur__a7K2m9, 0)
+        item__a7K2m9.Transparency = transparency__a7K2m9
+        item__a7K2m9.Inset = inset__a7K2m9 or false
+        item__a7K2m9.Parent = parent__a7K2m9
+    end)
+end
+
+--==============================================================
+-- SELECTION
+--==============================================================
+
+local function updateDeletePanel__a7K2m9()
+    if not deletePanel__a7K2m9 then
+        return
+    end
+
+    local active__a7K2m9 = selectedPart__a7K2m9 ~= nil
+
+    deletePanel__a7K2m9.GroupTransparency = 0
+
+    if cancelButton__a7K2m9 then
+        cancelButton__a7K2m9.AutoButtonColor = active__a7K2m9
+        cancelButton__a7K2m9.BackgroundTransparency = active__a7K2m9 and 0 or 0.35
+    end
+
+    if deleteButton__a7K2m9 then
+        deleteButton__a7K2m9.AutoButtonColor = active__a7K2m9
+        deleteButton__a7K2m9.BackgroundTransparency = active__a7K2m9 and 0 or 0.35
+    end
+end
+
+local function deselectPart__a7K2m9()
+    local data__a7K2m9 = selectedPart__a7K2m9
+
+    if not data__a7K2m9 then
+        return
+    end
+
+    selectedPart__a7K2m9 = nil
+
+    if data__a7K2m9.connection then
+        data__a7K2m9.connection:Disconnect()
+    end
+
+    local part__a7K2m9 = data__a7K2m9.part
+
+    if part__a7K2m9 and part__a7K2m9.Parent then
+        pcall(function()
+            part__a7K2m9.Color = data__a7K2m9.color
+            part__a7K2m9.Transparency = data__a7K2m9.transparency
+
+            if part__a7K2m9:IsA("MeshPart") then
+                part__a7K2m9.TextureID = data__a7K2m9.texture
+
+            elseif part__a7K2m9:IsA("PartOperation") then
+                part__a7K2m9.UsePartColor = data__a7K2m9.usePartColor
+            end
+
+            if data__a7K2m9.mesh and data__a7K2m9.mesh.Parent then
+                data__a7K2m9.mesh.TextureId = data__a7K2m9.meshTexture
+            end
+        end)
+    end
+
+    updateDeletePanel__a7K2m9()
+end
+
+local function selectPart__a7K2m9(part__a7K2m9)
+    if not part__a7K2m9 or not part__a7K2m9:IsA("BasePart") then
+        deselectPart__a7K2m9()
+        return
+    end
+
+    if selectedPart__a7K2m9 and selectedPart__a7K2m9.part == part__a7K2m9 then
+        return
+    end
+
+    deselectPart__a7K2m9()
+
+    local data__a7K2m9 = {
+        part = part__a7K2m9,
+        color = part__a7K2m9.Color,
+        transparency = part__a7K2m9.Transparency
+    }
+
+    if part__a7K2m9:IsA("MeshPart") then
+        data__a7K2m9.texture = part__a7K2m9.TextureID
+        part__a7K2m9.TextureID = ""
+
+    elseif part__a7K2m9:IsA("PartOperation") then
+        data__a7K2m9.usePartColor = part__a7K2m9.UsePartColor
+        part__a7K2m9.UsePartColor = true
+    end
+
+    local mesh__a7K2m9 = part__a7K2m9:FindFirstChildWhichIsA("SpecialMesh")
+
+    if mesh__a7K2m9 then
+        data__a7K2m9.mesh = mesh__a7K2m9
+        data__a7K2m9.meshTexture = mesh__a7K2m9.TextureId
+        mesh__a7K2m9.TextureId = ""
+    end
+
+    part__a7K2m9.Color = SELECT_COLOR__a7K2m9
+    part__a7K2m9.Transparency = SELECT_TRANSPARENCY__a7K2m9
+
+    data__a7K2m9.connection = part__a7K2m9.AncestryChanged:Connect(function()
+        if not part__a7K2m9:IsDescendantOf(workspace) then
+            deselectPart__a7K2m9()
+        end
+    end)
+
+    selectedPart__a7K2m9 = data__a7K2m9
+
+    updateDeletePanel__a7K2m9()
+end
+
+--==============================================================
+-- DELETE
+--==============================================================
+
+local function deleteSelectedPart__a7K2m9()
+    if not selectedPart__a7K2m9 then
+        return
+    end
+
+    local data__a7K2m9 = selectedPart__a7K2m9
+    local part__a7K2m9 = data__a7K2m9.part
+
+    selectedPart__a7K2m9 = nil
+
+    if data__a7K2m9.connection then
+        data__a7K2m9.connection:Disconnect()
+    end
+
+    if part__a7K2m9 and part__a7K2m9.Parent then
+        part__a7K2m9:Destroy()
+    end
+
+    updateDeletePanel__a7K2m9()
+end
+
+--==============================================================
+-- BUTTONS
+--==============================================================
+
+local function createDeleteButton__a7K2m9(parent__a7K2m9, name__a7K2m9, text__a7K2m9, color__a7K2m9, position__a7K2m9, anchor__a7K2m9)
+    local button__a7K2m9 = create__a7K2m9("TextButton", name__a7K2m9, parent__a7K2m9, {
+        Size = UDim2.fromScale(0.475, 0.8),
+        Position = position__a7K2m9,
+        AnchorPoint = anchor__a7K2m9,
+
+        BackgroundColor3 = color__a7K2m9,
+        BackgroundTransparency = 0.35,
+
+        BorderSizePixel = 0,
+
+        Text = text__a7K2m9,
+        TextColor3 = Color3.fromRGB(255, 255, 255),
+        TextScaled = true,
+
+        AutoButtonColor = false,
+
+        ZIndex = 102
+    })
+
+    create__a7K2m9("UIPadding", "UIPadding", button__a7K2m9, {
+        PaddingTop = UDim.new(0.2, 0),
+        PaddingBottom = UDim.new(0.2, 0)
+    })
+
+    if name__a7K2m9 == "cancel" then
+        corner__a7K2m9(button__a7K2m9, 0.2, 1, 0.25, 1, 0.25)
+    else
+        corner__a7K2m9(button__a7K2m9, 0.2, 0.25, 1, 0.25, 1)
+    end
+
+    shadow__a7K2m9(button__a7K2m9, 0.3, 0.2, true)
+
+    return button__a7K2m9
+end
+
+--==============================================================
+-- PANEL
+--==============================================================
+
+local function openDeletePanel__a7K2m9()
+    if deletePanel__a7K2m9 then
+        return
+    end
+
+    deleteGui__a7K2m9 = playerGui__a7K2m9:FindFirstChild("DeleteToolsGui")
+
+    if not deleteGui__a7K2m9 then
+        deleteGui__a7K2m9 = create__a7K2m9("ScreenGui", "DeleteToolsGui", playerGui__a7K2m9, {
+            ResetOnSpawn = false,
+            IgnoreGuiInset = false,
+            ZIndexBehavior = Enum.ZIndexBehavior.Global,
+            DisplayOrder = 999
+        })
+    end
+
+    deletePanel__a7K2m9 = create__a7K2m9("CanvasGroup", "DeleteToolPanel", deleteGui__a7K2m9, {
+        AnchorPoint = Vector2.new(0.5, 0),
+        Position = UDim2.fromScale(0.5, 0.05),
+        Size = UDim2.fromScale(0.201492533, 0.0570469797),
+
+        BackgroundColor3 = Color3.fromRGB(59, 59, 59),
+        BackgroundTransparency = 0,
+
+        BorderSizePixel = 0,
+
+        GroupTransparency = 0,
+
+        ZIndex = 101
+    })
+
+    corner__a7K2m9(deletePanel__a7K2m9, 1)
+    shadow__a7K2m9(deletePanel__a7K2m9, 0.3, 0.5, false)
+
+    cancelButton__a7K2m9 = createDeleteButton__a7K2m9(
+        deletePanel__a7K2m9,
+        "cancel",
+        "cancel[" .. CANCEL_KEY__a7K2m9.Name .. "]",
+        Color3.fromRGB(141, 141, 141),
+        UDim2.fromScale(0.015, 0.5),
+        Vector2.new(0, 0.5)
+    )
+
+    deleteButton__a7K2m9 = createDeleteButton__a7K2m9(
+        deletePanel__a7K2m9,
+        "delete",
+        "delete[" .. DELETE_KEY__a7K2m9.Name .. "]",
+        Color3.fromRGB(165, 0, 0),
+        UDim2.fromScale(0.985, 0.5),
+        Vector2.new(1, 0.5)
+    )
+
+    cancelButton__a7K2m9.Activated:Connect(deselectPart__a7K2m9)
+    deleteButton__a7K2m9.Activated:Connect(deleteSelectedPart__a7K2m9)
+
+    updateDeletePanel__a7K2m9()
+end
+
+local function closeDeletePanel__a7K2m9()
+    deselectPart__a7K2m9()
+
+    if deletePanel__a7K2m9 then
+        deletePanel__a7K2m9:Destroy()
+
+        deletePanel__a7K2m9 = nil
+        cancelButton__a7K2m9 = nil
+        deleteButton__a7K2m9 = nil
+    end
+end
+
+--==============================================================
+-- TOOL
+--==============================================================
+
+local function removeDeleteTool__a7K2m9()
+    closeDeletePanel__a7K2m9()
+
+    if deleteTool__a7K2m9 then
+        deleteTool__a7K2m9:Destroy()
+        deleteTool__a7K2m9 = nil
+    end
+end
+
+local function giveDeleteTool__a7K2m9(backpack__a7K2m9)
+    removeDeleteTool__a7K2m9()
+
+    local tool__a7K2m9 = create__a7K2m9("Tool", TOOL_NAME__a7K2m9, backpack__a7K2m9, {
+        RequiresHandle = false,
+        CanBeDropped = false
+    })
+
+    tool__a7K2m9.Equipped:Connect(function()
+        local character__a7K2m9 = localPlayer__a7K2m9.Character
+        local mouse__a7K2m9 = localPlayer__a7K2m9:GetMouse()
+
+        mouse__a7K2m9.TargetFilter = character__a7K2m9
+
+        openDeletePanel__a7K2m9()
+    end)
+
+    tool__a7K2m9.Unequipped:Connect(function()
+        local mouse__a7K2m9 = localPlayer__a7K2m9:GetMouse()
+
+        mouse__a7K2m9.TargetFilter = nil
+
+        closeDeletePanel__a7K2m9()
+    end)
+
+    tool__a7K2m9.Activated:Connect(function()
+        if not deletePanel__a7K2m9 then
+            return
+        end
+
+        local mouse__a7K2m9 = localPlayer__a7K2m9:GetMouse()
+        local target__a7K2m9 = mouse__a7K2m9.Target
+
+        if target__a7K2m9 and target__a7K2m9:IsA("BasePart") then
+            selectPart__a7K2m9(target__a7K2m9)
+        else
+            deselectPart__a7K2m9()
+        end
+    end)
+
+    deleteTool__a7K2m9 = tool__a7K2m9
+end
+
+--==============================================================
+-- INPUT
+--==============================================================
+
+UserInputService__a7K2m9.InputBegan:Connect(function(input__a7K2m9)
+    if UserInputService__a7K2m9:GetFocusedTextBox() then
+        return
+    end
+
+    if input__a7K2m9.KeyCode == DELETE_KEY__a7K2m9 then
+        deleteSelectedPart__a7K2m9()
+
+    elseif input__a7K2m9.KeyCode == CANCEL_KEY__a7K2m9 then
+        deselectPart__a7K2m9()
+    end
+end)
+
+--==============================================================
+-- CHARACTER
+--==============================================================
+
+localPlayer__a7K2m9.CharacterRemoving:Connect(function()
+    closeDeletePanel__a7K2m9()
+end)
+
+localPlayer__a7K2m9.ChildAdded:Connect(function(child__a7K2m9)
+    if deleteEnabled__a7K2m9 and child__a7K2m9:IsA("Backpack") then
+        giveDeleteTool__a7K2m9(child__a7K2m9)
+    end
+end)
+
+--==============================================================
+-- ENABLE / DISABLE
+--==============================================================
+
+local function setDeleteEnabled__a7K2m9(enabled__a7K2m9)
+    enabled__a7K2m9 = enabled__a7K2m9 == true
+
+    if enabled__a7K2m9 == deleteEnabled__a7K2m9 then
+        return
+    end
+
+    deleteEnabled__a7K2m9 = enabled__a7K2m9
+
+    if deleteEnabled__a7K2m9 then
+        giveDeleteTool__a7K2m9(localPlayer__a7K2m9:WaitForChild("Backpack"))
+    else
+        removeDeleteTool__a7K2m9()
+    end
+end
+
+--==============================================================
+-- START
+--==============================================================
+
+setDeleteEnabled__a7K2m9(true)
+
+-- Disable:
+-- setDeleteEnabled__a7K2m9(false)
